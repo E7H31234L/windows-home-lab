@@ -1,4 +1,14 @@
 #!/bin/bash
+##################################################################
+# Create Windows 11 Base Image
+# Author: Windows Home Lab Project
+# Version: 1.1
+# Description: Creates sysprepped Windows 11 base image
+# Usage: ./qemu-kvm_win_11_base.sh
+##################################################################
+
+set -euo pipefail  # Exit on error, undefined vars, pipe failures
+##################################################################
 
 # Prereqs (HOST Machine)
 sudo apt-get update
@@ -18,7 +28,7 @@ sudo usermod -aG kvm $USER
 sudo mkdir -p /var/lib/libvirt/images/boot
 sudo chown libvirt-qemu:kvm /var/lib/libvirt/images/boot
 # Uncomment or run manually to change owner and move ISO's from Downloads to ISO Directory
-# sudo chown libvirt-qemu:kvm ~/Downloads/*.iso && sudo mv ~/Downlaods/*.iso /var/lib/libvirt/boot/
+# sudo chown libvirt-qemu:kvm ~/Downloads/*.iso && sudo mv ~/Downloads/*.iso /var/lib/libvirt/boot/
 
 # Create Variables to ISO Directories (HOST Machine)
 WIN11_ISO=/var/lib/libvirt/boot/26100.1742.240906-0331.ge_release_svc_refresh_CLIENTENTERPRISEEVAL_OEMRET_x64FRE_en-us.iso

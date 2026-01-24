@@ -1,4 +1,14 @@
 #!/bin/bash
+##################################################################
+# Create Windows Server Base Image
+# Author: Windows Home Lab Project
+# Version: 1.1
+# Description: Creates sysprepped Windows Server base image
+# Usage: ./qemu-kvm_win_srv_base.sh
+##################################################################
+
+set -euo pipefail  # Exit on error, undefined vars, pipe failures
+##################################################################
 
 # Prereqs (HOST Machine)
 sudo apt-get update
@@ -43,8 +53,8 @@ sudo virt-install \
   --tpm backend.type=emulator,backend.version=2.0,model=tpm-crb \
   --controller type=scsi,model=virtio-scsi \
   --disk path=/var/lib/libvirt/images/base/winsrv-base.qcow2,format=qcow2,bus=sata,cache=none,discard=unmap \
-  --disk path=$VIRTIO_ISO,device=cdrom \
-  --cdrom $WINSRV_ISO \
+  --disk path="$VIRTIO_ISO",device=cdrom \
+  --cdrom "$WINSRV_ISO" \
   --network network=default,model=virtio \
   --channel unix,target.type=virtio,name=org.qemu.guest_agent.0
 

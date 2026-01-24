@@ -1,5 +1,14 @@
 #!/bin/bash
 ##################################################################
+# Create Windows 11 Client VM
+# Author: Windows Home Lab Project
+# Version: 1.1
+# Description: Creates disposable Windows 11 VMs from base image
+# Usage: ./c_win11_client.sh
+##################################################################
+
+set -euo pipefail  # Exit on error, undefined vars, pipe failures
+##################################################################
 # Prerequisites: 
 # Base Images(SysPrepped & Read-Only) and stored in:
 #    /var/lib/libvirt/images/base/win11-base.qcow2
@@ -10,6 +19,14 @@
 # Naming Variables (used for auto-naming the client)
 current_time=$(date +"%H-%M-%S")
 client_name="Win11-$current_time"
+
+# Validate base image exists
+BASE_IMAGE="/var/lib/libvirt/images/base/win11-base.qcow2"
+if [[ ! -f "$BASE_IMAGE" ]]; then
+    echo "ERROR: Base image not found: $BASE_IMAGE"
+    echo "Please run qemu-kvm_win_11_base.sh first"
+    exit 1
+fi
 
 # Create Windows 11 child disks
 # Windows 11 VMs

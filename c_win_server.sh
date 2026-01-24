@@ -1,5 +1,14 @@
 #!/bin/bash
 ##################################################################
+# Create Windows Server VM
+# Author: Windows Home Lab Project
+# Version: 1.1
+# Description: Creates disposable Windows Server VMs from base image
+# Usage: ./c_win_server.sh
+##################################################################
+
+set -euo pipefail  # Exit on error, undefined vars, pipe failures
+##################################################################
 # Prerequisites: 
 # Base Images(SysPrepped & Read-Only) and stored in:
 #    /var/lib/libvirt/images/base/win11-base.qcow2
@@ -11,13 +20,21 @@
 current_time=$(date +"%H-%M-%S")
 client_name="WinSrv-$current_time"
 
+# Validate base image exists
+BASE_IMAGE="/var/lib/libvirt/images/base/winsrv-base.qcow2"
+if [[ ! -f "$BASE_IMAGE" ]]; then
+    echo "ERROR: Base image not found: $BASE_IMAGE"
+    echo "Please run qemu-kvm_win_srv_base.sh first"
+    exit 1
+fi
+
 # Create Windows Server child disks
 # Windows Server VMs
 sudo qemu-img create -f qcow2 -F qcow2 \
   -b /var/lib/libvirt/images/base/winsrv-base.qcow2 \
-  "/var/lib/libvirt/images/$($client_name).qcow2"
+  "/var/lib/libvirt/images/${client_name}.qcow2"
 # Verify Disk
-qemu-img info "/var/lib/libvirt/images/$($client_name).qcow2"
+qemu-img info "/var/lib/libvirt/images/${client_name}.qcow2"
 
 # Boot child VM with virt-install
 sudo virt-install \
@@ -25,7 +42,7 @@ sudo virt-install \
   --memory 8192 --vcpus 4 --cpu host \
   --machine q35 \
   --os-variant win11 \
-  --disk path="/var/lib/libvirt/images/$($client_name).qcow2",format=qcow2,bus=sata,cache=none,discard=unmap \
+  --disk path="/var/lib/libvirt/images/${client_name}.qcow2",format=qcow2,bus=sata,cache=none,discard=unmap \
   --network network=default,model=virtio \
   --graphics spice \
   --boot uefi \

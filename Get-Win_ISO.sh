@@ -1,5 +1,14 @@
 #!/bin/bash
 ##########################################################################################
+# Download ISOs for Windows Home Lab
+# Author: Windows Home Lab Project
+# Version: 1.1
+# Description: Downloads Windows and VirtIO ISOs with validation and error handling
+# Usage: ./Get-Win_ISO.sh
+##########################################################################################
+
+set -euo pipefail  # Exit on error, undefined vars, pipe failures
+##########################################################################################
 # Download ISO's:                                                                        #
 #  Windows ISO: https://www.microsoft.com/en-us/evalcenter                               #
 #  Windows Virtio: https://fedorapeople.org/groups/virt/virtio-win                       #
@@ -7,9 +16,16 @@
 
 # Download directory
 
-DEST_DIR="$(whoami)/Downloads/ISOs"
-mkdir -p "$DEST_DIR"
-cd "$DEST_DIR" || exit
+DEST_DIR="$HOME/Downloads/ISOs"
+mkdir -p "$DEST_DIR" || { echo "Failed to create directory: $DEST_DIR"; exit 1; }
+cd "$DEST_DIR" || { echo "Failed to change to directory: $DEST_DIR"; exit 1; }
+
+# Validate required tools
+if ! command -v aria2c &> /dev/null; then
+    echo "ERROR: aria2c is required but not installed"
+    echo "Install with: sudo apt install aria2c"
+    exit 1
+fi
 
 # ISO Links (uncomment: { "https://*" # Windows *} to Download ISO)
 urls=(
