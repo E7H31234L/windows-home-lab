@@ -1,177 +1,353 @@
-Windows-Home-Lab
+# Windows Home Lab
 
-Build disposable Windows VMs for your home lab
+![Build disposable Windows VMs for your home lab](https://img.shields.io/badge/Status-Active-brightgreen) ![License-MIT](https://img.shields.io/badge/License-MIT-blue) ![Version-2.0](https://img.shields.io/badge/Version-2.0-orange)
 
-Tired of building Windows VMs from scratch?
-This project provides a repeatable pipeline for creating sysprepped base images and child VMs on a Linux host (Ubuntu + KVM). Ideal for testing Active Directory, SCCM/MECM, Group Policies, registry edits, print servers, and file shares in a safe, disposable lab environment.
+> **Build disposable Windows VMs for safe testing, Active Directory practice, and development in a isolated home lab environment**
 
-⚡ Quick Start
-# 1. Install host prerequisites (Ubuntu 24.04.1 example)
-sudo apt update && sudo apt install -y qemu-kvm libvirt-daemon-system virt-manager
+**Perfect for**: IT administrators, security researchers, students learning Windows administration, and developers testing enterprise deployments.
 
-# 2. Add your user to required groups
+---
+
+## 🚀 Quick Start
+
+### 📋 System Requirements
+
+**Minimum Requirements:**
+- **OS**: Ubuntu 20.04+ (tested on 24.04.1 LTS)
+- **CPU**: Intel VT-x/AMD-V virtualization support
+- **RAM**: 16GB+ for concurrent VMs (8GB per VM recommended)
+- **Storage**: 100GB+ free disk space
+- **Network**: Internet connection for ISO downloads
+
+**Prerequisites Setup:**
+```bash
+# 1. Install host dependencies
+sudo apt update && sudo apt install -y qemu-kvm libvirt-daemon-system virt-manager aria2c
+
+# 2. Add user to required groups
 sudo usermod -aG kvm,libvirt $USER
-newgrp libvirt
+newgrp libvirt  # Log out/in or use newgrp
+
+# 3. Verify KVM support
+kvm-ok  # Should return "KVM acceleration can be used"
 
-# 3. Download Windows + VirtIO ISOs
-bash ./Get-Win_ISO.sh
+# 4. Start libvirt services
+sudo systemctl start libvirtd && sudo systemctl enable libvirtd
+```
 
-# 4. Build a Windows 11 base image
-bash ./qemu-kvm_win_11_base.sh
+### 🎯 Basic Usage
+
+```bash
+# 1. Clone and setup
+git clone https://github.com/robert-r-careers/Windows-Home-Lab.git
+cd Windows-Home-Lab
 
-# 5. Build a disposable child VM from the base
-bash ./c_win11_client.sh
+# 2. Download required ISOs
+./scripts/utilities/enhanced-downloader.sh 1  # VirtIO drivers
+./scripts/utilities/enhanced-downloader.sh 2  # Windows 11 ISO
+
+# 3. Create base image (do this once)
+./scripts/create-base/create-win11-base.sh
+
+# 4. Create disposable VMs
+./scripts/create-vm/create-win11-client.sh --name "Test-Win11"
+./scripts/create-vm/create-win-server.sh --name "AD-Server-01"
+
+# 5. List and manage VMs
+./scripts/utilities/list-vms.sh
+```
 
+---
 
-👉 You now have a clean Windows 11 VM running on KVM, ready to break, test, and reset as often as you want.
+## 📁 Project Structure
 
+```
+Windows-Home-Lab/
+├── scripts/
+│   ├── create-base/           # Base image creation
+│   │   ├── create-win11-base.sh
+│   │   └── create-win-server-base.sh
+│   ├── create-vm/            # Child VM creation
+│   │   ├── create-win11-client.sh
+│   │   └── create-win-server.sh
+│   ├── utilities/            # Management tools
+│   │   ├── cleanup-vms.sh
+│   │   ├── enhanced-downloader.sh
+│   │   └── list-vms.sh
+│   └── common/              # Shared functions
+│       └── validation.sh
+├── config/
+│   └── paths.conf            # Customizable settings
+├── docs/
+│   ├── security.md           # Security best practices
+│   └── troubleshooting.md   # Issue resolution
+├── README.md
+└── LICENSE
+```
 
-⚙️ Build Runbooks
-Windows 11 Base
+---
 
-Script: qemu-kvm_win_11_base.sh
+## 🛡️ Security Considerations
 
-Ensure host prerequisites are installed; add user to libvirt + kvm groups.
+⚠️ **Important Security Notes:**
 
-Download Windows 11 ISO + VirtIO ISO (Get-Win_ISO.sh).
+- **Never run scripts as root** - Use sudo with regular user account
+- **Isolate lab networks** - VMs use NAT by default
+- **Use disposable VMs** - All sensitive operations in temporary VMs
+- **Regular updates** - Keep base images and host system updated
+- **Data separation** - Never mix test and production credentials
 
-Run:
+**Security Features:**
+- ✅ **Input validation** - Prevents malicious input attacks
+- ✅ **Error handling** - Scripts fail safely instead of silently
+- ✅ **Permission checks** - Validates group membership and sudo access
+- ✅ **Path sanitization** - Secure file path handling
+- ✅ **Logging functions** - Colored output and structured logging
 
-bash ./qemu-kvm_win_11_base.sh
+**Read more**: [Security Guide](docs/security.md)
 
+---
 
-During Windows setup, load VirtIO storage + network drivers from the VirtIO ISO.
+## 📚 Command Reference
 
-Install guest tools and apply updates.
+### Base Image Creation
 
-Run sysprep:
+```bash
+# Create Windows 11 base image
+./scripts/create-base/create-win11-base.sh
 
-Sysprep.exe /generalize /oobe /shutdown /mode:vm
+# Create Windows Server base image  
+./scripts/create-base/create-win-server-base.sh
+```
 
-Windows Server Base
+### VM Management
 
-Script: qemu-kvm_win_srv_base.sh
+```bash
+# Create Windows 11 client VM
+./scripts/create-vm/create-win11-client.sh [--name CUSTOM_NAME]
 
-Steps mirror Windows 11, with server-specific VirtIO paths.
+# Create Windows Server VM
+./scripts/create-vm/create-win-server.sh [--name CUSTOM_NAME]
 
-Ensure host prerequisites are installed; user in libvirt + kvm.
+# List all VMs with status
+./scripts/utilities/list-vms.sh
 
-Download Windows Server ISO + VirtIO ISO (Get-Win_ISO.sh).
+# Cleanup VMs (various options)
+./scripts/utilities/cleanup-vms.sh --all              # Remove all VMs
+./scripts/utilities/cleanup-vms.sh --client           # Remove client VMs only
+./scripts/utilities/cleanup-vms.sh --server           # Remove server VMs only
+./scripts/utilities/cleanup-vms.sh --yes             # Skip confirmation
+```
 
-Run:
+### Utilities
 
-bash ./qemu-kvm_win_srv_base.sh
+```bash
+# Enhanced ISO downloader with options
+./scripts/utilities/enhanced-downloader.sh
+  -t 16         # Use 16 download threads
+  -r             # Resume interrupted downloads
+  -c             # Verify checksums if available
+  -h             # Show help
 
+# Options: 1=VirtIO, 2=Win11, 3=Server2025, 4=Server2022, 5=Server2019
+```
 
-Load VirtIO drivers.
+---
 
-Install guest tools.
+## ⚙️ Configuration
 
-Run sysprep + shutdown.
+All settings are centralized in `config/paths.conf`:
 
-Child VMs
+```bash
+# VM Settings (customize as needed)
+DEFAULT_MEMORY="8192"      # RAM in KB
+DEFAULT_VCPUS="4"          # CPU cores
+DEFAULT_NETWORK="default"    # Network name
+DEFAULT_MACHINE="q35"        # Machine type
 
-Scripts:
+# Paths (auto-configured)
+LIBVIRT_BASE_DIR="/var/lib/libvirt/images/base"
+LIBVIRT_CHILD_DIR="/var/lib/libvirt/images"  
+LIBVIRT_BOOT_DIR="/var/lib/libvirt/boot"
+```
 
-Windows 11 Client → c_win11_client.sh
+**Customize**: Edit `config/paths.conf` for your environment and preferences.
 
-Windows Server → c_win_server.sh
+---
 
-These scripts clone from the locked base image to rapidly spin up new lab VMs.
+## 🐛 Troubleshooting
 
-🪟 Windows Setup Details
-Windows 11 Setup (Inside VM-Windows11)
+### Common Issues
 
-When disks aren’t visible, click Load driver → browse the VirtIO ISO drive.
+| Problem | Solution |
+|----------|----------|
+| **Permission denied** | `sudo usermod -aG kvm,libvirt $USER && newgrp libvirt` |
+| **Base image not found** | Run base image creation script first |
+| **VM boot fails** | Check VirtIO drivers and boot order |
+| **No network access** | `sudo virsh net-start default` |
+| **Out of memory** | Reduce VM memory in config file |
 
-Load Stor driver from:
+**Complete Guide**: [Troubleshooting](docs/troubleshooting.md)
 
-vioscsi\w11\amd64 (recommended)
+### Debug Commands
 
-viostor\w11\amd64 if using virtio-blk
+```bash
+# Check VM status
+virsh list --all
 
-Proceed with install.
+# View VM details
+virsh dominfo <vm_name>
 
-After first login, from the VirtIO ISO run:
+# Monitor libvirt logs
+sudo journalctl -u libvirtd -f
 
-virtio-win-guest-tools.exe
+# Check disk usage
+df -h /var/lib/libvirt/
+```
 
+---
 
-(installs NetKVM, Balloon, QEMU Guest Agent, etc.)
+## 🔄 Advanced Usage
 
-Apply baseline tweaks/updates you want baked into the gold image.
+### Batch Operations
 
-Generalize base (admin PowerShell):
+```bash
+# Create multiple VMs with different names
+for i in {1..3}; do
+    ./scripts/create-vm/create-win11-client.sh --name "Test-VM-$i"
+done
 
-C:\Windows\System32\Sysprep\Sysprep.exe /generalize /oobe /shutdown /mode:vm
+# Automated cleanup after testing
+./scripts/utilities/cleanup-vms.sh --all --yes
+```
 
-Post Windows 11 Setup (Host Machine)
+### Custom Networks
 
-(Optional) compact/compress:
+```bash
+# Create isolated network for malware analysis
+sudo virsh net-create-from-file docs/isolated-network.xml
 
-sudo qemu-img convert -O qcow2 -c /var/lib/libvirt/images/base/win11-base.qcow2 \
- /var/lib/libvirt/images/base/win11-base.comp2.qcow2 && \
-sudo mv /var/lib/libvirt/images/base/win11-base.comp2.qcow2 /var/lib/libvirt/images/base/win11-base.qcow2
+# Use custom network in VM creation
+# Edit config/paths.conf: DEFAULT_NETWORK="malware-isolated"
+```
 
+### Base Image Maintenance
 
-Lock it read-only:
+```bash
+# Update base image monthly
+./scripts/create-base/create-win11-base.sh
 
-sudo chown libvirt-qemu:kvm /var/lib/libvirt/images/base/win11-base.qcow2
-sudo chmod 0444 /var/lib/libvirt/images/base/win11-base.qcow2
-sudo chattr +i /var/lib/libvirt/images/base/win11-base.qcow2   # optional hardening
+# Backup base before updates
+sudo cp /var/lib/libvirt/images/base/win11-base.qcow2 \
+       /var/lib/libvirt/images/base/win11-base-$(date +%Y%m%d).qcow2
 
+# Compress to save space
+sudo qemu-img convert -O qcow2 -c base.qcow2 base-compressed.qcow2
+```
 
-Windows Server Setup (Inside VM-WindowsServer)
+---
 
-Load driver from VirtIO ISO:
+## 📊 Performance Optimization
 
-vioscsi\2k22\amd64 (for 2022)
+### Host Performance
 
-or 2k19 / 2k25 depending on your version
+```bash
+# Enable KVM acceleration for better performance
+# VMs automatically use host CPU passthrough by default
 
-Finish install, log in, run virtio-win-guest-tools.exe.
+# Optimize I/O scheduler
+echo 'mq-deadline' | sudo tee /sys/block/sda/queue/scheduler
 
-Apply baseline tweaks/updates for base image.
+# Configure huge pages (optional)
+sudo sysctl vm.nr_hugepages=128
+```
 
-Generalize base (admin PowerShell):
+### VM Performance
 
-C:\Windows\System32\Sysprep\Sysprep.exe /generalize /oobe /shutdown /mode:vm
+- **Storage**: Use virtio-scsi for better I/O performance
+- **Network**: Virtio network drivers for lower latency
+- **Memory**: Ballooning support for dynamic memory allocation
+- **CPU**: Host CPU passthrough for near-native performance
 
-Post Windows Server Setup (Host Machine)
+---
 
-(Optional) compact/compress:
+## 🔧 Development & Contributing
 
-sudo qemu-img convert -O qcow2 -c /var/lib/libvirt/images/base/win11-base.qcow2 \
- /var/lib/libvirt/images/base/win11-base.comp.qcow2 && \
-sudo mv /var/lib/libvirt/images/base/win11-base.comp.qcow2 /var/lib/libvirt/images/base/win11-base.qcow2
+### Adding New VM Types
 
+1. Create script in `scripts/create-vm/`
+2. Use common validation functions from `scripts/common/validation.sh`
+3. Add configuration options to `config/paths.conf`
+4. Update documentation
 
-Lock it read-only:
+### Testing Changes
 
-sudo chown libvirt-qemu:kvm /var/lib/libvirt/images/base/win11-base.qcow2
-sudo chmod 0444 /var/lib/libvirt/images/base/win11-base.qcow2
-sudo chattr +i /var/lib/libvirt/images/base/win11-base.qcow2   # optional hardening
+```bash
+# Test with dry-run where possible
+bash -n scripts/create-vm/create-win11-client.sh
 
+# Validate environment first
+./scripts/common/validation.sh
+```
 
-NOTES:
-Never boot directly from the base after locking it. Always use children.
+### Contributing Guidelines
 
-Keep VirtIO ISO mounted during setup for storage + network drivers.
+1. **Security First** - All changes must maintain security hardening
+2. **Backward Compatible** - Don't break existing functionality
+3. **Well Documented** - Update docs for new features
+4. **Tested** - Validate on multiple Ubuntu versions
 
-If --os-variant isn’t recognized, query available IDs:
+---
 
-osinfo-query os | grep -i windows
+## 📄 License & Support
 
-Base images are sysprepped and locked read-only to ensure clean children.
+- **License**: MIT - See [LICENSE](LICENSE) file
+- **Issues**: [GitHub Issues](https://github.com/robert-r-careers/Windows-Home-Lab/issues)
+- **Security**: Report security issues privately to maintain safety
 
-Built for Linux host environments today; Windows host support is in progress.
+---
 
-Ideal for home labs, testing, and continuous learning.
+## 🌟 Acknowledgments
 
-🚀 Roadmap
+- **KVM/QEMU** - Virtualization foundation
+- **Libvirt** - VM management API
+- **VirtIO** - Windows paravirtualized drivers
+- **Ubuntu Community** - Documentation and support
 
-Windows host environment support
+---
 
-Automated post-install configuration (updates, GPO templates, AD roles)
+## 📈 Roadmap
 
-CI/CD integration for automated lab refresh
+- [ ] **Windows host support** - Run on Windows with WSL2/Hyper-V
+- [ ] **CI/CD templates** - Automated testing and deployment
+- [ ] **Web interface** - Browser-based VM management
+- [ ] **Integration modules** - Ansible/Terraform support
+- [ ] **Monitoring dashboard** - Real-time VM status and metrics
+
+---
+
+## 🎯 Use Cases
+
+### **Enterprise IT**
+- **Active Directory testing** - Safe GPO and AD experiments
+- **Software deployment** - Test SCCM/MECM packages
+- **Security validation** - Malware analysis in isolation
+- **Patch testing** - Validate Windows updates before production
+
+### **Development & Learning**
+- **Development environments** - Isolated dev/test setups
+- **Education** - Safe Windows administration practice
+- **Certification prep** - MCSA/MCSE study environments
+- **Cross-platform testing** - Windows software on Linux host
+
+### **Security Research**
+- **Malware analysis** - Disposable analysis environments
+- **Penetration testing** - Safe Windows target environments
+- **Forensics training** - Practice incident response
+- **Network security** - Test Windows security controls
+
+---
+
+🚀 **Ready to build your home lab!** Start with the Quick Start guide and explore the advanced features as needed.
+
+> **Remember**: With great power comes great responsibility. Use these VMs safely and ethically.
