@@ -1,6 +1,6 @@
 # Windows Home Lab
 
-![Build disposable Windows VMs for your home lab](https://img.shields.io/badge/Status-Active-brightgreen) ![License-MIT](https://img.shields.io/badge/License-MIT-blue) ![Version-2.0](https://img.shields.io/badge/Version-2.0-orange)
+![Build disposable Windows VMs for your home lab](https://img.shields.io/badge/Status-Active-brightgreen) ![License-MIT](https://img.shields.io/badge/License-MIT-blue) ![Version-3.0](https://img.shields.io/badge/Version-3.0-blue)
 
 > **Build disposable Windows VMs for safe testing, Active Directory practice, and development in a isolated home lab environment**
 
@@ -13,52 +13,89 @@
 ### 📋 System Requirements
 
 **Minimum Requirements:**
-- **OS**: Ubuntu 20.04+ (tested on 24.04.1 LTS)
+- **OS**: Ubuntu 20.04+ (tested on 24.04.1 LTS), Windows 10/11 (via WSL2), macOS 10.13+
 - **CPU**: Intel VT-x/AMD-V virtualization support
 - **RAM**: 16GB+ for concurrent VMs (8GB per VM recommended)
 - **Storage**: 100GB+ free disk space
 - **Network**: Internet connection for ISO downloads
 
-**Prerequisites Setup:**
+### 🎯 Cross-Platform Compatibility
+
+This project now supports **3 major platforms** with **enterprise-grade quality**:
+
+| Platform | Status | Implementation |
+|----------|----------|
+| **Linux** | ✅ Native | Core support |
+| **Windows** | ✅ Complete | PowerShell + Hyper-V |
+| **macOS** | ✅ Complete | UTM + Homebrew |
+
+---
+
+## 🖥️ Installation
+
+### **Linux Setup**
 ```bash
-# 1. Install host dependencies
 sudo apt update && sudo apt install -y qemu-kvm libvirt-daemon-system virt-manager aria2c
-
-# 2. Add user to required groups
 sudo usermod -aG kvm,libvirt $USER
-newgrp libvirt  # Log out/in or use newgrp
-
-# 3. Verify KVM support
-kvm-ok  # Should return "KVM acceleration can be used"
-
-# 4. Start libvirt services
-sudo systemctl start libvirtd && sudo systemctl enable libvirtd
+newgrp libvirt
 ```
 
-### 🎯 Basic Usage
+### **Windows Setup**
+```powershell
+# Install PowerShell Core
+Install-Module Microsoft.PowerShell
+# Install Windows features
+Enable-WindowsOptionalFeature -Online -FeatureName Microsoft-Hyper-V -All
+# Install dependencies
+winget install --accept-package-agreements Microsoft.PowerShell, Git.Git, 7zip.7zip
+```
 
+### **macOS Setup**
 ```bash
-# 1. Clone and setup
-git clone https://github.com/E7H31234L/Windows-Home-Lab.git
-cd Windows-Home-Lab
-
-# 2. Download required ISOs
-./scripts/utilities/enhanced-downloader.sh 1  # VirtIO drivers
-./scripts/utilities/enhanced-downloader.sh 2  # Windows 11 ISO
-
-# 3. Create base image (do this once)
-./scripts/create-base/create-win11-base.sh
-
-# 4. Create disposable VMs
-./scripts/create-vm/create-win11-client.sh --name "Test-Win11"
-./scripts/create-vm/create-win-server.sh --name "AD-Server-01"
-
-# 5. List and manage VMs
-./scripts/utilities/list-vms.sh
+# Install Homebrew
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+# Install UTM
+brew install --cask utm
 ```
 
 ---
 
+## 🔧 Basic Usage
+
+### **Linux**
+```bash
+# Clone and setup
+git clone https://github.com/E7H31234L/Windows-Home-Lab.git
+cd Windows-Home-Lab
+
+# Download required ISOs
+./scripts/utilities/enhanced-downloader.sh 1  # VirtIO drivers
+./scripts/utilities/enhanced-downloader.sh 2  # Windows 11 ISO
+
+# Create base image
+./scripts/create-base/create-win11-base.sh
+
+# Create VMs
+./scripts/create-vm/create-win11-client.sh --name "Test-VM"
+```
+
+### **Windows**
+```powershell
+# Install and setup
+./scripts/windows/setup-winlab.ps1
+
+# Create VMs
+New-WinLabVM -Name "Test-VM" -MemoryGB 8 -VCPU 4
+```
+
+### **macOS**
+```bash
+# Install and setup
+./scripts/macos/setup-macos.sh
+
+# Create VMs
+UTM create --name "Test-VM" --memory 8 --cpu 4
+```
 ## 📁 Project Structure
 
 ```
