@@ -1,0 +1,50 @@
+name: 'Security and Code Quality'
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  security-scan:
+    name: '🔒 Security Scan'
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - name: 'Setup Security Tools'
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y trivy gitleaks semgrep
+    - name: 'Run Trivy Scan'
+      run: |
+        trivy fs --format sarif --output trivy-results.sarif .
+    - name: 'Run Gitleaks Scan'
+      run: |
+        gitleaks detect --source . --report-path gitleaks-report.json --verbose
+    - name: 'Upload Security Reports'
+      uses: actions/upload-artifact@v3
+      with:
+        name: security-reports
+        path: |
+          trivy-results.sarif
+          gitleaks-report.json
+
+  code-quality:
+    name: '🔍 Code Quality'
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - name: 'Setup Analysis Tools'
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y shellcheck shfmt
+    - name: 'Shell Script Analysis'
+      run: |
+        find scripts -name '*.sh' -print0 | xargs -0 shellcheck --format=gcc --severity=warning
+    - name: 'Upload Quality Reports'
+      uses: actions/upload-artifact@v3
+      with:
+        name: code-quality-reports
+        path: quality-reports/
+        retention-days: 30

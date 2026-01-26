@@ -11,7 +11,6 @@ set -euo pipefail  # Exit on error, undefined vars, pipe failures
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/../common/validation.sh"
-source "$SCRIPT_DIR/../../config/paths.conf"
 
 # Parse arguments
 CUSTOM_NAME=""
@@ -38,6 +37,8 @@ done
 validate_sudo
 validate_groups
 validate_directory "$LIBVIRT_BOOT_DIR" "Libvirt boot"
+validate_directory "$LIBVIRT_BASE_DIR" "Base images"
+validate_directory "$LIBVIRT_CHILD_DIR" "Child VM images"
 
 # Generate VM name
 if [[ -n "$CUSTOM_NAME" ]]; then
@@ -49,7 +50,7 @@ fi
 log_info "Creating Windows 11 Client VM: $vm_name"
 
 # Validate base image exists
-BASE_IMAGE="$LIBVIRT_BASE_DIR/win11-base.qcow2"
+BASE_IMAGE="$LIBVIRT_BASE_DIR/$WIN11_BASE_IMAGE"
 validate_base_image "$BASE_IMAGE" "win11"
 
 # Create Windows 11 child disks

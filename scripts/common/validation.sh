@@ -1,29 +1,42 @@
 #!/bin/bash
 # Common validation and utility functions for Windows Home Lab
 
-# Color codes for output
+# Import platform detection and configuration
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/platform-detection.sh"
+source "$SCRIPT_DIR/config-loader.sh"
+source "$SCRIPT_DIR/command-abstraction.sh"
+
+# Initialize platform detection and configuration
+detect_full_platform
+load_platform_config
+export_config
+
+# Color codes for output (fallback if not defined elsewhere)
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 BLUE='\033[0;34m'
 NC='\033[0m' # No Color
 
-# Logging functions
-log_info() {
-    echo -e "${BLUE}[INFO]${NC} $1"
-}
+# Enhanced logging functions (will be overridden by command-abstraction if loaded)
+if ! declare -f log_info >/dev/null; then
+    log_info() {
+        echo -e "${BLUE}[INFO]${NC} $1"
+    }
 
-log_warn() {
-    echo -e "${YELLOW}[WARN]${NC} $1"
-}
+    log_warn() {
+        echo -e "${YELLOW}[WARN]${NC} $1"
+    }
 
-log_error() {
-    echo -e "${RED}[ERROR]${NC} $1"
-}
+    log_error() {
+        echo -e "${RED}[ERROR]${NC} $1"
+    }
 
-log_success() {
-    echo -e "${GREEN}[SUCCESS]${NC} $1"
-}
+    log_success() {
+        echo -e "${GREEN}[SUCCESS]${NC} $1"
+    }
+fi
 
 # Validation functions
 validate_base_image() {
@@ -56,15 +69,25 @@ validate_sudo() {
 
 validate_command() {
     local cmd="$1"
-    local package="$2"
+    local package="${2:-$cmd}"
     
     if ! command -v "$cmd" &> /dev/null; then
         log_error "$cmd is required but not installed"
-        log_info "Install with: sudo apt install $package"
-        exit 1
+        log_info "Attempting to install: $package"
+        install_package "$package"
+        
+        if [[ $? -eq 0 ]]; then
+            log_success "$cmd is now available"
+            return 0
+        else
+            log_error "Failed to install $cmd"
+            log_info "Please install manually using your package manager"
+            exit 1
+        fi
+    else
+        log_success "$cmd validated"
+        return 0
     fi
-    
-    log_success "$cmd validated"
 }
 
 validate_directory() {
@@ -76,29 +99,120 @@ validate_directory() {
         read -p "Create it? (y/N): " -n 1 -r
         echo
         if [[ $REPLY =~ ^[Yy]$ ]]; then
-            sudo mkdir -p "$dir_path" || { log_error "Failed to create directory"; exit 1; }
+            create_directory "$dir_path" || { log_error "Failed to create directory"; exit 1; }
             log_success "Created directory: $dir_path"
         else
             log_error "Required directory missing: $dir_path"
             exit 1
         fi
+    else
+        log_success "Directory exists: $dir_path"
     fi
 }
 
 validate_groups() {
-    if ! groups | grep -q "\bkvm\b"; then
-        log_error "User not in kvm group"
-        log_info "Add with: sudo usermod -aG kvm \$USER"
-        exit 1
+    log_info "Validating required groups/privileges..."
+    
+    case "$PLATFORM" in
+        "linux")
+            validate_linux_groups
+            ;;
+        "windows")
+            validate_windows_privileges
+            ;;
+        "macos")
+            validate_macos_permissions
+            ;;
+        *)
+            log_error "Group validation not implemented for: $PLATFORM"
+            return 1
+            ;;
+    esac
+    
+    log_success "Groups/privileges validated"
+    return 0
+}
+
+validate_linux_groups() {
+    local groups_to_check="$REQUIRED_GROUPS"
+    
+    IFS=',' read -ra group_array <<< "$groups_to_check"
+    
+    for group in "${group_array[@]}"; do
+        if ! groups | grep -q "\b${group}\b"; then
+            log_error "User not in $group group"
+            log_info "Adding to group: $group"
+            sudo usermod -aG "$group" "$USER"
+            
+            if [[ $? -eq 0 ]]; then
+                log_warn "You may need to log out and log back in for group changes to take effect"
+            else
+                log_error "Failed to add to group: $group"
+                return 1
+            fi
+        else
+            log_success "Already in group: $group"
+        fi
+    done
+}
+
+validate_windows_privileges() {
+    log_info "Checking Windows privileges..."
+    
+    # Check if running as administrator
+    if command -v PowerShell &> /dev/null; then
+        local is_admin=$(PowerShell -Command "[Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)")
+        
+        if [[ "$is_admin" =~ "True" ]]; then
+            log_success "Running with administrator privileges"
+        else
+            log_error "Not running as administrator - some operations may fail"
+            log_info "Please run PowerShell as Administrator"
+            return 1
+        fi
+        
+        # Check Hyper-V requirements
+        local hyper_v_check=$(PowerShell -Command "Get-ComputerInfo | Select-Object HyperV*")
+        if echo "$hyper_v_check" | grep -q "True"; then
+            log_success "Hyper-V requirements satisfied"
+        else
+            log_error "Hyper-V requirements not met"
+            log_info "Please enable Hyper-V in Windows Features"
+            return 1
+        fi
+    else
+        log_warn "PowerShell not available - cannot validate Windows privileges"
+    fi
+}
+
+validate_macos_permissions() {
+    log_info "Checking macOS permissions..."
+    
+    # Check virtualization support
+    if [[ $(uname -m) == "arm64" ]]; then
+        if sysctl -n hw.optional.arm64 2>/dev/null | grep -q "1"; then
+            log_success "Apple Silicon virtualization support available"
+        else
+            log_error "Apple Silicon virtualization not available"
+            return 1
+        fi
+    else
+        if sysctl -n machdep.cpu.features 2>/dev/null | grep -q "VMX"; then
+            log_success "Intel Mac virtualization support available"
+        else
+            log_error "Intel Mac virtualization not available - check BIOS settings"
+            return 1
+        fi
     fi
     
-    if ! groups | grep -q "\blibvirt\b"; then
-        log_error "User not in libvirt group"
-        log_info "Add with: sudo usermod -aG libvirt \$USER"
-        exit 1
+    # Check for required tools
+    if ! command -v brew &> /dev/null; then
+        log_error "Homebrew is required but not installed"
+        log_info "Install from: https://brew.sh"
+        return 1
+    else
+        log_success "Homebrew is available"
     fi
-    
-    log_success "Group membership validated"
 }
 
 # VM utility functions

@@ -15,33 +15,41 @@ sudo apt-get update
 sudo apt-get install -y \
   qemu-kvm libvirt-daemon-system virtinst ovmf virt-manager dialog spice-webdavd spice-vdagent
 
-# Add $USER to security group (reboot after) (HOST Machine)
-sudo usermod -aG libvirt $USER
-sudo usermod -aG kvm $USER
+# Validate and install dependencies
+validate_groups
+ensure_directories
 
-# Download ISO's > then move ISO's to /var/lib/libvirt/boot
-# Windows ISO: https://www.microsoft.com/en-us/evalcenter
-# https://go.microsoft.com/fwlink/?linkid=2293312&clcid=0x409&culture=en-us&country=us
-# Windows Virtio: https://fedorapeople.org/groups/virt/virtio-win
+# Install required packages based on platform
+case "$PACKAGE_MANAGER" in
+    "apt")
+        validate_command "qemu-kvm" "qemu-system-x86"
+        validate_command "virt-install" "virtinst"
+        validate_command "ovmf" "ovmf"
+        validate_command "aria2c" "aria2"
+        ;;
+    "yum"|"dnf")
+        validate_command "qemu-kvm" "qemu-kvm"
+        validate_command "virt-install" "virt-install"
+        validate_command "ovmf" "ovmf"
+        validate_command "aria2c" "aria2"
+        ;;
+    "brew")
+        validate_command "qemu" "qemu"
+        ;;
+    "winget")
+        log_info "Windows dependencies should be installed manually via winget"
+        ;;
+esac
 
-# Create ISO's Directory (HOST Machine)
-sudo mkdir -p /var/lib/libvirt/images/boot
-sudo chown libvirt-qemu:kvm /var/lib/libvirt/images/boot
-# Uncomment or run manually to change owner and move ISO's from Downloads to ISO Directory
-# sudo chown libvirt-qemu:kvm ~/Downloads/*.iso && sudo mv ~/Downloads/*.iso /var/lib/libvirt/boot/
+# Create variables to ISO directories (platform-dependent)
+WIN11_ISO="$LIBVIRT_BOOT_DIR/$WIN11_ISO_NAME"
+VIRTIO_ISO="$LIBVIRT_BOOT_DIR/$VIRTIO_ISO_NAME"
 
-# Create Variables to ISO Directories (HOST Machine)
-WIN11_ISO=/var/lib/libvirt/boot/26100.1742.240906-0331.ge_release_svc_refresh_CLIENTENTERPRISEEVAL_OEMRET_x64FRE_en-us.iso
-VIRTIO_ISO=/var/lib/libvirt/boot/virtio-win.iso
-
-# Create Images Directory (HOST Machine)
-sudo mkdir -p /var/lib/libvirt/images/base
-sudo chown libvirt-qemu:kvm /var/lib/libvirt/images/base
-
-# Create Base Images (HOST Machine)
-# Windows 11 empty base image (HOST Machine)
+# Create Base Images
+# Windows 11 empty base image
+BASE_IMAGE_PATH="$LIBVIRT_BASE_DIR/$WIN11_BASE_IMAGE"
 sudo qemu-img create -f qcow2 -o preallocation=metadata,lazy_refcounts=on \
-  /var/lib/libvirt/images/base/win11-base2.qcow2 80G
+  "$BASE_IMAGE_PATH" 80G
 
 # Build the Windows 11 base (HOST Machine)
 sudo virt-install \

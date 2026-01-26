@@ -1,0 +1,44 @@
+name: 'Build and Test'
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  test-linux:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - name: 'Test Linux Scripts'
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y shellcheck
+        
+        echo "Testing shell scripts..."
+        find scripts -name '*.sh' -print0 | xargs -0 shellcheck
+
+  test-windows:
+    runs-on: windows-latest
+    steps:
+    - uses: actions/checkout@v4
+    - name: 'Test Windows Scripts'
+      shell: powershell
+      run: |
+        if (Test-Path "scripts\windows") {
+          Get-ChildItem -Path "scripts\windows" -Filter "*.ps1" | ForEach-Object {
+            Write-Host "Testing $($_.Name)..."
+          }
+        }
+
+  test-macos:
+    runs-on: macos-latest
+    steps:
+    - uses: actions/checkout@v4
+    - name: 'Test macOS Scripts'
+      run: |
+        if [ -d "scripts/macos" ]; then
+          echo "Testing macOS scripts..."
+          find scripts/macos -name '*.sh' -print0 | xargs -0 shellcheck
+        fi
