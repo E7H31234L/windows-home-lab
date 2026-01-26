@@ -237,5 +237,187 @@ cleanup_on_exit() {
     # Add any cleanup operations here
 }
 
+# Comprehensive environment validation
+validate_environment() {
+    log_info "Performing comprehensive environment validation..."
+    
+    # Validate sudo access
+    validate_sudo || return 1
+    
+    # Validate required groups
+    validate_groups || return 1
+    
+    # Validate essential commands
+    validate_command "virsh" "libvirt-clients" || return 1
+    validate_command "qemu-img" "qemu-utils" || return 1
+    validate_command "virt-install" "virtinst" || return 1
+    
+    # Validate virtualization support
+    case "$PLATFORM" in
+        "linux")
+            if command -v kvm-ok &> /dev/null; then
+                if ! kvm-ok &> /dev/null; then
+                    log_error "KVM acceleration not available"
+                    return 1
+                fi
+                log_success "KVM acceleration available"
+            else
+                log_warn "kvm-ok not available - cannot validate KVM support"
+            fi
+            ;;
+        "windows")
+            # Windows virtualization validation
+            if ! validate_windows_privileges; then
+                return 1
+            fi
+            ;;
+        "macos")
+            # macOS virtualization validation
+            if ! validate_macos_permissions; then
+                return 1
+            fi
+            ;;
+    esac
+    
+    log_success "Environment validation completed successfully"
+    return 0
+}
+
+# Validate VM creation prerequisites
+validate_vm_prerequisites() {
+    local vm_name="$1"
+    
+    # Check if VM already exists
+    if virsh dominfo "$vm_name" >/dev/null 2>&1; then
+        log_error "VM '$vm_name' already exists"
+        return 1
+    fi
+    
+    # Check available memory
+    local total_memory_kb=$(grep MemTotal /proc/meminfo | awk '{print $2}')
+    local required_memory_kb=${DEFAULT_MEMORY:-8192}
+    local available_memory_kb=$((total_memory_kb / 2))  # Reserve half for host
+    
+    if [[ $required_memory_kb -gt $available_memory_kb ]]; then
+        log_error "Insufficient memory for VM. Required: ${required_memory_kb}KB, Available: ${available_memory_kb}KB"
+        return 1
+    fi
+    
+    # Check disk space
+    validate_directory "$LIBVIRT_CHILD_DIR" "Child VM images" || return 1
+    
+    local required_space_gb=50
+    local available_space_gb=$(df -BG "$LIBVIRT_CHILD_DIR" | awk 'NR==2 {print $4}' | sed 's/G//')
+    
+    if [[ $available_space_gb -lt $required_space_gb ]]; then
+        log_error "Insufficient disk space. Required: ${required_space_gb}GB, Available: ${available_space_gb}GB"
+        return 1
+    fi
+    
+    log_success "VM prerequisites validated"
+    return 0
+}
+
+# Validate network configuration
+validate_network() {
+    local network_name="${1:-default}"
+    
+    # Check if network exists
+    if ! virsh net-info "$network_name" >/dev/null 2>&1; then
+        log_error "Network '$network_name' not found"
+        return 1
+    fi
+    
+    # Check if network is active
+    local network_state=$(virsh net-info "$network_name" | grep "Active:" | awk '{print $2}')
+    if [[ "$network_state" != "yes" ]]; then
+        log_warn "Network '$network_name' is not active"
+        log_info "Attempting to start network..."
+        if sudo virsh net-start "$network_name" && sudo virsh net-autostart "$network_name"; then
+            log_success "Network '$network_name' started successfully"
+        else
+            log_error "Failed to start network '$network_name'"
+            return 1
+        fi
+    else
+        log_success "Network '$network_name' is active"
+    fi
+    
+    return 0
+}
+
+# Validate ISO integrity
+validate_iso() {
+    local iso_path="$1"
+    local iso_type="$2"
+    
+    if [[ ! -f "$iso_path" ]]; then
+        log_error "ISO file not found: $iso_path"
+        return 1
+    fi
+    
+    # Check file size
+    local file_size=$(stat -c%s "$iso_path")
+    local min_size=1000000000  # 1GB minimum
+    
+    if [[ $file_size -lt $min_size ]]; then
+        log_error "ISO file too small for $iso_type: $iso_path"
+        return 1
+    fi
+    
+    # Basic ISO validation
+    if file "$iso_path" | grep -q "ISO 9660"; then
+        log_success "ISO validation passed: $iso_type"
+        return 0
+    else
+        log_error "Invalid ISO format: $iso_path"
+        return 1
+    fi
+}
+
+# Security validation functions
+validate_vm_name_security() {
+    local vm_name="$1"
+    
+    # Length validation
+    if [[ ${#vm_name} -gt 50 ]]; then
+        log_error "VM name too long (max 50 characters): $vm_name"
+        return 1
+    fi
+    
+    if [[ ${#vm_name} -lt 3 ]]; then
+        log_error "VM name too short (min 3 characters): $vm_name"
+        return 1
+    fi
+    
+    # Character validation
+    if [[ ! "$vm_name" =~ ^[a-zA-Z0-9_-]+$ ]]; then
+        log_error "Invalid VM name format: $vm_name"
+        log_error "Only letters, numbers, underscores, and hyphens are allowed"
+        return 1
+    fi
+    
+    # Security pattern checks
+    local dangerous_patterns=(
+        "\.\./"      # Path traversal
+        "etc/passwd"  # System file reference
+        "etc/shadow"  # System file reference
+        "\$\("        # Command injection
+        "`"           # Command injection
+        "|"           # Pipe injection
+        ";"           # Command separation
+    )
+    
+    for pattern in "${dangerous_patterns[@]}"; do
+        if [[ "$vm_name" =~ $pattern ]]; then
+            log_error "Dangerous pattern detected in VM name: $vm_name"
+            return 1
+        fi
+    done
+    
+    log_success "VM name security validation passed: $vm_name"
+    return 0
+}
+
 # Set up cleanup trap
 trap cleanup_on_exit EXIT

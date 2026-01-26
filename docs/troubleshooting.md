@@ -1,4 +1,4 @@
-# Windows Home Lab Troubleshooting Guide
+# Troubleshooting Guide
 
 ## 🔧 Common Issues and Solutions
 
@@ -14,6 +14,9 @@ sudo usermod -aG kvm,libvirt $USER
 
 # Log out and log back in, or use:
 newgrp libvirt
+
+# Verify group membership
+groups $USER
 ```
 
 #### Problem: libvirt service not running
@@ -29,299 +32,435 @@ sudo systemctl enable virtlogd
 
 # Check status
 sudo systemctl status libvirtd
+sudo systemctl status virtlogd
+
+# Check if daemon is running
+ps aux | grep libvirtd
 ```
 
-#### Problem: KVM not available
-**Error**: `/dev/kvm: permission denied` or virtualization errors
+#### Problem: KVM acceleration not available
+**Error**: `KVM acceleration can NOT be used` or `/dev/kvm doesn't exist`
 
 **Solution**:
 ```bash
-# Check KVM support
+# Check if KVM module is loaded
+lsmod | grep kvm
+
+# Load KVM modules (Intel)
+sudo modprobe kvm-intel
+
+# Load KVM modules (AMD)
+sudo modprobe kvm-amd
+
+# Verify KVM support
 kvm-ok
 
-# Enable virtualization in BIOS if needed
-# Usually found under: Advanced -> CPU Configuration -> Intel VT-x/AMD-V
+# For permanent loading
+echo 'kvm-intel' | sudo tee -a /etc/modules
+# or
+echo 'kvm-amd' | sudo tee -a /etc/modules
+```
+
+#### Problem: Network not working
+**Error**: VMs cannot access internet or network
+
+**Solution**:
+```bash
+# Check libvirt network status
+sudo virsh net-list --all
+
+# Start default network
+sudo virsh net-start default
+sudo virsh net-autostart default
+
+# Check network configuration
+sudo virsh net-dumpxml default
+
+# Restart networking
+sudo systemctl restart libvirtd
+sudo virsh net-destroy default
+sudo virsh net-start default
+
+# Check DNS resolution in VM
+# (From within VM)
+nslookup google.com
 ```
 
 ### VM Creation Issues
 
 #### Problem: Base image not found
-**Error**: `ERROR: Base image not found: /var/lib/libvirt/images/base/win11-base.qcow2`
+**Error**: `Base image not found: /var/lib/libvirt/images/base/win11-base.qcow2`
 
 **Solution**:
 ```bash
-# Check available base images
+# Check if base directory exists
 ls -la /var/lib/libvirt/images/base/
 
-# Create missing base image
-./scripts/create-base/create-win11-base.sh
-```
-
-#### Problem: Disk creation fails
-**Error**: `qemu-img: ...: No such file or directory`
-
-**Solution**:
-```bash
-# Ensure directories exist
+# If missing, create directory
 sudo mkdir -p /var/lib/libvirt/images/base
-sudo mkdir -p /var/lib/libvirt/boot
 
-# Set correct permissions
-sudo chown -R libvirt-qemu:kvm /var/lib/libvirt
-sudo chmod -R 750 /var/lib/libvirt
+# Set proper permissions
+sudo chown -R libvirt-qemu:libvirt /var/lib/libvirt/images/base
+
+# Create base image
+./scripts/create-base/create-win11-base.sh
+
+# Verify creation
+ls -la /var/lib/libvirt/images/base/
 ```
 
-#### Problem: virt-install fails with XML errors
-**Error**: `ERROR internal error: process exited while connecting to monitor`
+#### Problem: ISO files missing
+**Error**: `ISO not found` or download failures
 
 **Solution**:
 ```bash
-# Check available memory
-free -h
+# Check downloaded ISOs
+ls -la /var/lib/libvirt/boot/
 
-# Reduce VM memory if insufficient
-# Edit config/paths.conf:
-DEFAULT_MEMORY="4096"  # Use 4GB instead of 8GB
+# Download missing ISOs
+./scripts/utilities/enhanced-downloader.sh 1  # VirtIO drivers
+./scripts/utilities/enhanced-downloader.sh 2  # Windows 11 ISO
+
+# Verify downloads
+file /var/lib/libvirt/boot/*.iso
+
+# Check disk space
+df -h /var/lib/libvirt/boot/
 ```
 
-### VM Boot Issues
-
-#### Problem: VM boots to UEFI shell instead of Windows
-**Cause**: Missing boot order or corrupted base image
+#### Problem: VM creation fails at storage
+**Error**: `Failed to create disk` or permission denied
 
 **Solution**:
 ```bash
-# Check VM configuration
-virsh dumpxml <vm_name>
+# Check storage pool
+sudo virsh pool-list --all
 
-# Re-create VM with correct boot order
-./scripts/create-vm/create-win11-client.sh --name <new_name>
+# Check pool details
+sudo virsh pool-dumpxml default
+
+# Ensure correct permissions
+sudo chown -R libvirt-qemu:libvirt /var/lib/libvirt/images/
+
+# Check available space
+df -h /var/lib/libvirt/images/
+
+# Resize if necessary
+sudo lvextend -r -l +100%FREE /dev/mapper/vg0-libvirt
 ```
 
-#### Problem: No network connectivity in VM
-**Symptoms**: Cannot access internet, no IP address
+### VM Runtime Issues
+
+#### Problem: VM fails to start
+**Error**: `internal error: process exited while connecting to monitor`
 
 **Solution**:
 ```bash
-# Check libvirt network
-sudo virsh net-list --all
+# Check VM details
+virsh dominfo <vm_name>
 
-# Start default network if not running
+# Look for detailed errors
+virsh start <vm_name> --verbose
+
+# Check libvirt logs
+sudo journalctl -u libvirtd -f
+
+# Check QEMU process
+ps aux | grep qemu
+
+# Verify KVM is available
+kvm-ok
+
+# Try starting with different configuration
+virsh edit <vm_name>
+# Check machine type, memory, CPU settings
+```
+
+#### Problem: VM boots but no display
+**Error**: Black screen or no video output
+
+**Solution**:
+```bash
+# Check graphics configuration
+virsh dumpxml <vm_name> | grep graphics
+
+# Connect via console
+virsh console <vm_name>
+
+# Try VNC connection
+virsh vncdisplay <vm_name>
+
+# Update graphics settings
+virsh edit <vm_name>
+# Look for <graphics> section and ensure spice/vnc is configured
+```
+
+#### Problem: VM has no network access
+**Error**: Cannot ping or connect to internet from VM
+
+**Solution**:
+```bash
+# Check network interface in VM
+virsh domiflist <vm_name>
+
+# Verify network is active
+sudo virsh net-list
+
+# Restart libvirt network
+sudo virsh net-destroy default
 sudo virsh net-start default
 
-# Check DHCP on VM
-virsh domiflist <vm_name>
+# Check firewall rules
+sudo ufw status
+sudo iptables -L -n
+
+# In VM, check network configuration
+ip addr show
+ip route show
+
+# Restart networking in VM (Windows)
+ipconfig /renew
 ```
 
-#### Problem: VirtIO drivers not loading
-**Symptoms**: Missing storage/network drivers in Windows setup
+#### Problem: Slow VM performance
+**Symptoms**: VM is unresponsive, high CPU usage on host
 
 **Solution**:
-1. In Windows setup, click "Load driver"
-2. Browse to VirtIO ISO mounted drive
-3. Select appropriate driver:
-   - **Storage**: `vioscsi\w11\amd64`
-   - **Network**: `viostor\w11\amd64`
-4. Continue with installation
-
-### Performance Issues
-
-#### Problem: VM runs very slowly
-**Symptoms**: High CPU usage, slow response times
-
-**Solutions**:
 ```bash
-# Check host CPU load
+# Check host resources
 top
 htop
+df -h
+
+# Check VM resource usage
+virsh domstats <vm_name>
 
 # Enable KVM acceleration
-# Edit VM XML:
+# Edit VM XML to ensure <features><kvm/></features> is present
 virsh edit <vm_name>
-# Ensure <cpu mode='host-passthrough'/> is set
 
-# Optimize disk performance
-# Add to virt-install options:
---cache none --io native
+# Enable virtio drivers
+# Ensure disk and network use virtio
+virsh dumpxml <vm_name> | grep virtio
+
+# Optimize disk I/O
+# Use cache=none or cache=writeback for better performance
+virsh edit <vm_name>
+# Look for <driver name='qemu' type='qcow2' cache='writeback'/>
 ```
 
-#### Problem: Out of memory errors
-**Symptoms**: VM crashes, Windows blue screens
+### Script Issues
+
+#### Problem: Script fails with permission denied
+**Error**: `Permission denied` or script won't execute
 
 **Solution**:
 ```bash
-# Check available memory
-free -h
+# Make scripts executable
+chmod +x scripts/*.sh
+chmod +x scripts/*/*.sh
 
-# Create VM with less memory
-./scripts/create-vm/create-win11-client.sh --name test-vm
-# Then manually edit:
-virsh edit test-vm
-# Change <memory unit='KiB'>4194304</memory> (4GB)
+# Check script permissions
+ls -la scripts/
+
+# Verify shebang line
+head -1 scripts/create-vm/create-win11-client.sh
+# Should be: #!/bin/bash
+
+# Run with bash explicitly if needed
+bash scripts/create-vm/create-win11-client.sh
 ```
 
-### Network Issues
+#### Problem: Script validation failures
+**Error**: Input validation errors or missing dependencies
 
-#### Problem: Cannot access internet from VM
-**Troubleshooting**:
-```bash
-# Check NAT forwarding
-sudo iptables -t nat -L -n
-
-# Check DNS forwarding
-sudo systemctl status systemd-resolved
-
-# Restart network services
-sudo systemctl restart libvirtd
-sudo virsh net-destroy default
-sudo virsh net-start default
-```
-
-#### Problem: Port forwarding not working
 **Solution**:
 ```bash
-# Create network with port forwarding
-sudo virsh net-destroy default
-cat > custom-network.xml << EOF
-<network>
-  <name>default</name>
-  <forward mode='nat'>
-    <nat>
-      <port start='22' end='22'/>
-      <port start='3389' end='3389'/>
-    </nat>
-  </forward>
-  <bridge name='virbr0' stp='on' delay='0'/>
-  <ip address='192.168.122.1' netmask='255.255.255.0'>
-    <dhcp>
-      <range start='192.168.122.100' end='192.168.122.254'/>
-    </dhcp>
-  </ip>
-</network>
-EOF
+# Check prerequisites
+./scripts/common/validation.sh
 
-sudo virsh net-define custom-network.xml
-sudo virsh net-start default
+# Verify configuration
+cat config/paths.conf
+
+# Check required commands
+which qemu-img
+which virsh
+which kvm-ok
+
+# Install missing dependencies
+sudo apt install qemu-kvm libvirt-daemon-system virt-manager aria2c
 ```
 
-### Disk Issues
+### Storage and Disk Issues
 
-#### Problem: Disk space running out
-**Symptoms**: VM creation fails, slow performance
+#### Problem: Out of disk space
+**Error**: `No space left on device` or disk full
 
 **Solution**:
 ```bash
 # Check disk usage
-df -h /var/lib/libvirt/
+df -h
+du -sh /var/lib/libvirt/images/*
 
 # Clean up old VMs
 ./scripts/utilities/cleanup-vms.sh --all
 
 # Compress base images
-sudo qemu-img convert -O qcow2 -c base.qcow2 base-compressed.qcow2
-sudo mv base-compressed.qcow2 base.qcow2
+sudo qemu-img convert -O qcow2 -c /var/lib/libvirt/images/base/win11-base.qcow2 /var/lib/libvirt/images/base/win11-base-compressed.qcow2
+
+# Move to backup and replace
+sudo mv /var/lib/libvirt/images/base/win11-base.qcow2 /var/lib/libvirt/images/base/win11-base-backup.qcow2
+sudo mv /var/lib/libvirt/images/base/win11-base-compressed.qcow2 /var/lib/libvirt/images/base/win11-base.qcow2
+
+# Add more storage
+sudo lvextend -r -l +50G /dev/mapper/vg0-libvirt
 ```
 
-#### Problem: Base image corruption
-**Symptoms**: Child VMs fail to boot, file system errors
+#### Problem: Disk corruption
+**Error**: VM won't start due to disk errors
 
 **Solution**:
 ```bash
-# Check base image integrity
-qemu-img check base/win11-base.qcow2
+# Check disk integrity
+sudo qemu-img check /var/lib/libvirt/images/<vm_disk>.qcow2
 
-# Recreate base image if corrupted
-./scripts/create-base/create-win11-base.sh
+# Try to repair
+sudo qemu-img check -r all /var/lib/libvirt/images/<vm_disk>.qcow2
 
-# Keep backups
-sudo cp base/win11-base.qcow2 base/win11-base.qcow2.backup
+# If unrepairable, recreate from base
+./scripts/create-vm/create-win11-client.sh --name <new_vm_name>
+# Then copy data from old VM if accessible
 ```
 
-### ISO Download Issues
+## 🔍 Debug Commands
 
-#### Problem: Download fails or corrupted
-**Solution**:
+### System Diagnostics
 ```bash
-# Check internet connectivity
-ping -c 3 8.8.8.8
+# System information
+uname -a
+lscpu
+free -h
+df -h
 
-# Use alternative mirror
-./scripts/utilities/enhanced-downloader.sh 1  # Download VirtIO only
+# KVM support
+kvm-ok
+lsmod | grep kvm
+ls -la /dev/kvm
 
-# Manual download
-wget -O virtio-win.iso https://fedorapeople.org/groups/virt/virtio-win/direct-downloads/archive-virtio/virtio-win-0.1.271-1/virtio-win.iso
+# libvirt status
+systemctl status libvirtd
+virsh version
+virsh node-info
 ```
 
-#### Problem: aria2c not installed
-**Solution**:
+### VM Diagnostics
 ```bash
-# Install aria2c
-sudo apt install aria2c
+# List all VMs
+virsh list --all
 
-# Or use wget as fallback
-# Edit download script to use wget instead
-```
-
-### Advanced Troubleshooting
-
-#### Debug Mode
-```bash
-# Enable libvirt logging
-sudo virsh qemu-monitor-command <vm_name> --pretty
-
-# View detailed VM info
+# VM details
 virsh dominfo <vm_name>
-virsh domblklist <vm_name>
-virsh domiflist <vm_name>
-```
+virsh dumpxml <vm_name>
 
-#### Recovery Mode
-```bash
-# Boot VM in safe mode
-virsh edit <vm_name>
-# Add to <os> section:
-<boot dev='hd'/>
-<boot dev='cdrom'/>
-<bootmenu enable='yes'/>
+# VM stats
+virsh domstats <vm_name>
+virsh domblkstat <vm_name>
+virsh domifstat <vm_name>
 
-# Access VM console
+# VM console
 virsh console <vm_name>
 ```
 
-### Getting Help
-
-#### Collect Debug Information
+### Network Diagnostics
 ```bash
-# Create system report
-{
-    echo "=== System Information ==="
-    uname -a
-    lsb_release -a
-    free -h
-    df -h /var/lib/libvirt/
-    
-    echo "=== Libvirt Status ==="
-    systemctl status libvirtd --no-pager
-    virsh version
-    virsh nodeinfo
-    
-    echo "=== Network Status ==="
-    ip addr show virbr0
-    virsh net-list --all
-} > system-report.txt
+# Network list
+virsh net-list --all
+
+# Network details
+virsh net-dumpxml default
+virsh net-info default
+
+# Bridge information
+brctl show
+ip addr show virbr0
+
+# NAT rules
+sudo iptables -t nat -L -n
 ```
 
-#### Log Locations
-- **Libvirt logs**: `/var/log/libvirt/`
-- **VM logs**: `/var/log/libvirt/qemu/<vm_name>.log`
-- **System logs**: `journalctl -u libvirtd`
+### Log Analysis
+```bash
+# System logs
+journalctl -b
+journalctl -u libvirtd -b
 
-#### Support Resources
-1. **Check this guide** for your specific issue
-2. **Search GitHub issues** for similar problems
-3. **Run pre-flight checks**: `./scripts/utilities/validate-environment.sh`
-4. **Create issue** with debug information
+# libvirt logs
+sudo tail -f /var/log/libvirt/libvirtd.log
+sudo tail -f /var/log/libvirt/qemu/*.log
 
----
+# VM logs
+sudo tail -f /var/log/libvirt/qemu/<vm_name>.log
 
-🔧 **Tip**: Always test with a single VM first before creating multiple VMs. This helps isolate issues quickly.
+# dmesg for hardware issues
+dmesg | grep -i kvm
+dmesg | grep -i error
+```
+
+## 🚨 Emergency Procedures
+
+### VM Recovery
+```bash
+# Force stop unresponsive VM
+virsh destroy <vm_name>
+
+# Save VM state for recovery
+virsh save <vm_name> /tmp/<vm_name>_state.sav
+
+# Restore from saved state
+virsh restore /tmp/<vm_name>_state.sav
+
+# Reset VM (force reboot)
+virsh reset <vm_name>
+```
+
+### Data Recovery
+```bash
+# Mount VM disk image for data recovery
+sudo modprobe nbd
+sudo qemu-nbd -c /dev/nbd0 /var/lib/libvirt/images/<vm_disk>.qcow2
+sudo mkdir /mnt/vm_recovery
+sudo mount /dev/nbd0p1 /mnt/vm_recovery
+# Copy data, then:
+sudo umount /mnt/vm_recovery
+sudo qemu-nbd -d /dev/nbd0
+```
+
+### Complete Reset
+```bash
+# Stop all VMs
+virsh list --name | xargs -I {} virsh destroy {}
+
+# Clean up all VMs
+./scripts/utilities/cleanup-vms.sh --all --yes
+
+# Recreate base images
+./scripts/create-base/create-win11-base.sh
+
+# Recreate VMs
+./scripts/create-vm/create-win11-client.sh --name fresh_vm
+```
+
+## 📞 Getting Help
+
+If you encounter issues not covered here:
+
+1. **Check logs**: Review libvirt and system logs
+2. **Verify prerequisites**: Ensure all requirements are met
+3. **Try isolation**: Test with minimal configuration
+4. **Document**: Note error messages and reproduction steps
+5. **Search**: Check for similar issues in documentation
+
+For additional support:
+- [Security Guide](security.md)
+- [Administration Guide](ADMINISTRATION.md)
+- GitHub Issues: Report problems with detailed information

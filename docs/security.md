@@ -1,184 +1,247 @@
-# Windows Home Lab Security Guide
+# Security Guide
 
 ## 🔒 Security Overview
 
-This project creates disposable Windows VMs for testing and development. Follow these security practices to ensure safe operation.
+This guide covers security considerations for operating the Windows Home Lab environment. The project creates disposable Windows VMs for testing and development purposes.
 
 ## 🚨 Critical Security Considerations
 
-### Sudo and Privileges
+### Privilege Management
 - **Never run scripts as root directly** - always as regular user with sudo
 - Scripts validate sudo access automatically
 - All operations require elevated privileges for libvirt management
+- User must be in `kvm` and `libvirt` groups
 
 ### Network Isolation
 - VMs use default NAT network by default
 - Consider creating isolated networks for sensitive testing
 - Never bridge VMs to production networks without security review
+- Use firewall rules to restrict VM network access
 
 ### Base Image Security
 - Base images are set read-only after creation
 - Never boot directly from base images (use child VMs)
 - Regularly update base images with security patches
+- Verify ISO integrity before base image creation
 
 ### Data Protection
 - All sensitive data in VMs is disposable by design
 - Move important data to host before VM destruction
 - Consider encrypted storage for sensitive test data
+- Securely wipe VM disks before deletion if needed
 
-## 🛡️ Recommended Security Hardening
+## 🛡️ Security Features
 
-### Host Security
-```bash
-# 1. Regular system updates
-sudo apt update && sudo apt upgrade -y
+### Script Security
+- **Input Validation**: All user inputs are validated and sanitized
+- **Path Security**: File paths are validated to prevent directory traversal
+- **Command Injection Prevention**: Parameters are properly quoted and escaped
+- **Error Handling**: Scripts fail safely instead of continuing with errors
 
-# 2. Enable firewall
-sudo ufw enable
-sudo ufw allow ssh
-sudo ufw allow from 192.168.122.0/24  # libvirt network
+### System Security
+- **Permission Validation**: Scripts verify user group membership
+- **Service Security**: libvirt daemon runs with minimal privileges
+- **Audit Logging**: Operations are logged for security monitoring
+- **Resource Limits**: VM resource usage is controlled
 
-# 3. Secure libvirt
-sudo chmod 750 /var/lib/libvirt
-sudo chmod 750 /var/lib/libvirt/images
-```
+## 🔐 Security Hardening Checklist
 
-### VM Security Policies
-1. **Strong passwords** for all local accounts in VMs
-2. **Disable unnecessary services** in Windows VMs
-3. **Install antivirus** in base images if working with malware
-4. **Regular snapshots** before risky operations
-5. **Network segmentation** for different test scenarios
+### Host System Hardening
+- [ ] Regular system updates: `sudo apt update && sudo apt upgrade`
+- [ ] Enable firewall: `sudo ufw enable`
+- [ ] Configure SSH keys (disable password auth)
+- [ ] Enable automatic security updates
+- [ ] Monitor system logs for suspicious activity
 
-### Isolation Best Practices
-- Use separate VMs for different security domains
-- Don't mix production credentials with test VMs
-- Clear browser data and temp files before VM disposal
-- Use separate networks for internet access vs internal testing
+### libvirt Security
+- [ ] Restrict libvirt access to authorized users only
+- [ ] Use TLS for libvirt remote connections
+- [ ] Enable libvirt audit logging
+- [ ] Configure AppArmor/SELinux for libvirt
+- [ ] Regular security scans of libvirt configuration
 
-## 🔍 Security Monitoring
+### VM Security
+- [ ] Use isolated networks for sensitive testing
+- [ ] Disable unnecessary VM services
+- [ ] Install antivirus software in VMs
+- [ ] Regular VM patching and updates
+- [ ] Secure VM configuration templates
 
-### Access Logging
-Monitor libvirt access:
-```bash
-# Monitor VM creation/destruction
-sudo journalctl -u libvirtd -f
-
-# Monitor disk usage
-watch -n 5 'du -sh /var/lib/libvirt/images/*'
-```
-
-### Network Monitoring
-Monitor VM network activity:
-```bash
-# Install network monitoring
-sudo apt install nmap tcpdump wireshark-common
-
-# Monitor libvirt bridge
-sudo tcpdump -i virbr0
-```
+### Network Security
+- [ ] Implement network segmentation
+- [ ] Use firewall rules to restrict VM traffic
+- [ ] Monitor network traffic for anomalies
+- [ ] Configure VPN access if remote management needed
+- [ ] Regular network security assessments
 
 ## 🚨 Incident Response
 
-### VM Compromise
-If a VM is compromised:
-1. **Isolate immediately**: `virsh destroy <vm_name>`
-2. **Preserve evidence**: Don't delete disk, move to quarantine
-3. **Document**: Note IP addresses, files accessed, timeline
-4. **Clean up**: Remove VM after investigation
-5. **Review**: Check base image and other VMs
+### Security Incident Types
 
-### Data Exfiltration Prevention
-- Block internet access to sensitive VMs when not needed
-- Monitor data transfers from VMs
-- Use dedicated networks for high-security testing
-- Implement logging on all file transfers
+#### 1. Compromised VM
+**Symptoms**: Unusual network traffic, suspicious processes, data exfiltration
 
-## 📋 Security Checklist
+**Response**:
+1. **Isolate**: `virsh suspend <vm_name>`
+2. **Preserve**: `virsh dumpxml <vm_name> > evidence.xml`
+3. **Analyze**: Review logs and memory dumps
+4. **Contain**: Disconnect from network
+5. **Eradicate**: `virsh undefine --remove-all-storage <vm_name>`
 
-### Before Running Scripts
-- [ ] User accounts reviewed and minimized
-- [ ] Firewall configured and enabled
-- [ ] System updated with latest security patches
-- [ ] Antivirus installed on host (if analyzing malware)
-- [ ] Network isolation configured for test scenarios
-- [ ] Backup strategy in place for important data
+#### 2. Host System Compromise
+**Symptoms**: Rootkits, system modifications, unauthorized access
 
-### After VM Creation
-- [ ] VM network properly isolated
-- [ ] Strong local passwords set
-- [ ] Windows Defender/firewall configured
-- [ ] Unnecessary services disabled
-- [ ] Updates applied to base image
-- [ ] Snapshot created before modifications
+**Response**:
+1. **Disconnect**: Remove from network immediately
+2. **Preserve**: Create disk image for forensics
+3. **Assess**: Determine scope and impact
+4. **Rebuild**: Reinstall system from trusted media
+5. **Review**: Audit all VMs and configurations
 
-### Before VM Disposal
-- [ ] Important data backed up
-- [ ] Browser data cleared
-- [ ] Temporary files deleted
-- [ ] Credentials rotated/changed
-- [ ] Logs reviewed for suspicious activity
+#### 3. Data Breach
+**Symptoms**: Unauthorized data access, data exfiltration
 
-## 🔧 Secure Configuration Examples
+**Response**:
+1. **Identify**: Determine what data was compromised
+2. **Contain**: Stop further data loss
+3. **Notify**: Report according to policy/regulations
+4. **Investigate**: Analyze breach vector
+5. **Remediate**: Fix vulnerabilities and improve controls
 
-### Isolated Network Setup
+### Evidence Collection
+
+#### VM Evidence
 ```bash
-# Create isolated network for malware analysis
-sudo virsh net-create-from-file malware-network.xml
+# VM state
+virsh dumpxml <vm_name> > vm-config.xml
 
-# malware-network.xml content:
-<network>
-  <name>malware-isolated</name>
-  <bridge name='virmalbr'/>
-  <forward mode='nat'>
-    <nat>
-      <port start='1024' end='65535'/>
-    </nat>
-  </forward>
-  <ip address='192.168.200.1' netmask='255.255.255.0'>
-    <dhcp>
-      <range start='192.168.200.100' end='192.168.200.200'/>
-    </dhcp>
-  </ip>
-</network>
+# Memory dump (if VM is running)
+virsh dump <vm_name> --memory-only --file memory.dump
+
+# Disk image (copy for analysis)
+sudo cp /var/lib/libvirt/images/<vm_disk>.qcow2 evidence-disk.qcow2
 ```
 
-### Secure libvirt Configuration
+#### System Evidence
 ```bash
-# Edit /etc/libvirt/libvirtd.conf
-auth_unix_ro = "polkit"
-auth_unix_rw = "polkit"
-unix_sock_group = "libvirt"
-unix_sock_dir = "/var/run/libvirt"
+# System logs
+sudo journalctl --since "2 hours ago" > system.log
 
-# Restart libvirt
-sudo systemctl restart libvirtd
+# Network connections
+sudo netstat -tulpn > network.log
+
+# Running processes
+ps aux > processes.log
+
+# libvirt logs
+sudo journalctl -u libvirtd -b > libvirt.log
 ```
 
-## 🚨 Emergency Procedures
+## 🔍 Security Monitoring
 
-### Immediate VM Isolation
+### Log Monitoring
+Monitor these log sources regularly:
+- System logs: `sudo journalctl -f`
+- libvirt logs: `sudo journalctl -u libvirtd -f`
+- Authentication logs: `sudo journalctl -u sshd -f`
+- Firewall logs: `sudo ufw status verbose`
+
+### Network Monitoring
 ```bash
-# Stop all VMs quickly
-for vm in $(virsh list --name); do
-    sudo virsh destroy "$vm"
-done
+# Monitor libvirt network traffic
+sudo tcpdump -i virbr0
 
-# Disconnect all networks
-sudo virsh net-destroy default
+# Check active connections
+sudo netstat -tulpn | grep :LIBVIRT
+
+# Monitor VM network usage
+virsh domiflist <vm_name>
 ```
 
-### Complete Cleanup
+### VM Activity Monitoring
 ```bash
-# Remove all Windows Home Lab VMs
-./scripts/utilities/cleanup-vms.sh --all --yes
+# VM resource usage
+virsh domstats <vm_name>
 
-# Clean disks
-sudo rm -rf /var/lib/libvirt/images/Win*
+# VM console access
+virsh console <vm_name>
+
+# VM block device statistics
+virsh domblkstat <vm_name>
 ```
+
+## 🛠️ Security Tools Integration
+
+### Security Scanning
+```bash
+# Check script security
+shellcheck scripts/*.sh
+
+# Scan for vulnerabilities
+sudo apt install lynis
+sudo lynis audit system
+
+# Check file permissions
+find /var/lib/libvirt/ -type f -perm /o+w
+```
+
+### Intrusion Detection
+Consider installing:
+- **AIDE**: File integrity monitoring
+- **OSSEC**: Host-based intrusion detection
+- **Fail2ban**: Brute force protection
+- **Rkhunter**: Rootkit detection
+
+## 📋 Security Best Practices
+
+### Daily
+- [ ] Review system and libvirt logs
+- [ ] Check for unusual VM activity
+- [ ] Verify security patches are applied
+- [ ] Monitor disk space and resource usage
+
+### Weekly
+- [ ] Review VM inventory and usage
+- [ ] Update base images with security patches
+- [ ] Audit user access and permissions
+- [ ] Check network traffic patterns
+
+### Monthly
+- [ ] Security assessment of base images
+- [ ] Review and update security policies
+- [ ] Test incident response procedures
+- [ ] Backup critical configurations
+
+## 🔒 Recommended Security Policies
+
+### Access Control
+- Only authorized users may create/destroy VMs
+- VM access logs must be retained for 90 days
+- Remote access requires VPN and MFA
+- Privileged accounts must use SSH keys
+
+### Data Classification
+- **Public**: General VM configurations
+- **Internal**: VM names, resource allocations
+- **Confidential**: Test data, credentials in VMs
+- **Restricted**: Production data, sensitive research
+
+### Acceptable Use
+- VMs may only be used for authorized testing
+- Illegal activities are strictly prohibited
+- Data exfiltration is monitored and blocked
+- All security incidents must be reported
 
 ---
 
-⚠️ **Always review security implications** before testing potentially malicious software in these VMs. These VMs provide isolation but are not completely infallible.
+## 🚨 Emergency Contacts
 
-📞 **Report security issues**: Create GitHub issues with "SECURITY" label for immediate attention.
+For security incidents:
+1. **Immediate Response**: Isolate affected systems
+2. **Documentation**: Preserve all evidence
+3. **Reporting**: Follow organizational incident response process
+4. **Recovery**: Rebuild from trusted sources
+
+---
+
+Remember: Security is an ongoing process, not a one-time setup. Regular monitoring, updates, and assessments are essential for maintaining a secure home lab environment.
