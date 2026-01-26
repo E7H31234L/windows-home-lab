@@ -2,6 +2,8 @@
 
 ![Build disposable Windows VMs for your home lab](https://img.shields.io/badge/Status-Active-brightgreen) ![License-MIT](https://img.shields.io/badge/License-MIT-blue) ![Version-2.0](https://img.shields.io/badge/Version-2.0-orange)
 
+Project Board: https://github.com/users/E7H31234L/projects/2
+
 > **Build disposable Windows VMs for safe testing, Active Directory practice, and development in an isolated home lab environment**
 
 **Perfect for**: IT administrators, security researchers, students learning Windows administration, and developers testing enterprise deployments.
